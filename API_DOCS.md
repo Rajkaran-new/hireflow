@@ -1,15 +1,12 @@
 # HireFlow — API & Architecture Documentation
 
-> **Last updated:** 2026-08-02  
-> **Stack:** Java 21 · Spring Boot 3.5.11 · Spring Cloud 2025.0.1 · PostgreSQL · Kafka  
-> **SOLID compliance:** Verified — SRP, OCP, LSP, ISP, DIP applied across all services  
-> **Test coverage:** `job_service` and `application_service` have real unit tests over their service layer
-> (pagination/search/CRUD logic, the `ApplicationStatus` state machine, Kafka publish behavior).
-> `auth_service` has an integration test over register/login. `user_service`, `company_service`, and
-> `notification_service` still only have the Spring Boot–generated `contextLoads()` stub — real coverage
-> there is the next priority. `api_gateway`'s own tests (CORS, rate limiter) now run in CI too — previously
-> only compiled with `-DskipTests`. `jacoco-maven-plugin` is wired into the root `pom.xml` for every module,
-> so the CI coverage-upload step (which always expected a `jacoco.xml`) now actually gets one.
+> **Maintainer:** Rajkaran Yadav ([yadavrajkaran854@gmail.com](mailto:yadavrajkaran854@gmail.com))  
+> **Stack:** Java 21 · Spring Boot 3.5.11 · Spring Cloud 2025.0.1 · PostgreSQL · Redis · Kafka · React 19  
+> **SOLID Compliance:** Verified — SRP, OCP, LSP, ISP, DIP applied across all services  
+> **Test Coverage:** `job_service`, `application_service`, `user_service`, `company_service`, and `notification_service`
+> have unit tests over their service layers; `auth_service` has integration tests over register/login;
+> `api_gateway` covers CORS, rate limiting, and JWT allowlists. `jacoco-maven-plugin` is wired into the
+> root `pom.xml` for every module to generate `target/site/jacoco/jacoco.xml`.
 
 ---
 
@@ -17,22 +14,24 @@
 
 1. [Application Description](#application-description)
 2. [Architecture Overview](#architecture-overview)
-3. [Microservices Detail](#microservices-detail)
-4. [Service Communication](#service-communication)
-5. [Security Model](#security-model)
-6. [Caching](#caching)
-7. [External Job Import Sources](#external-job-import-sources)
-8. [API Reference](#api-reference)
+3. [Data Flow Diagrams (DFD)](#data-flow-diagrams-dfd)
+4. [Event-Driven Sequence Flow](#event-driven-sequence-flow)
+5. [Microservices Detail](#microservices-detail)
+6. [Service Communication](#service-communication)
+7. [Security Model](#security-model)
+8. [Caching](#caching)
+9. [External Job Import Sources](#external-job-import-sources)
+10. [API Reference](#api-reference)
    - [Auth Service](#1-auth-service-8081)
    - [User/Profile Service](#2-userprofile-service-8082)
    - [Job Service](#3-job-service-8083)
    - [Company Service](#4-company-service-8084)
    - [Application Service](#5-application-service-8085)
    - [Notification Service](#6-notification-service-8086)
-9. [Event-Driven Flows](#event-driven-flows)
-10. [Monitoring & Observability](#monitoring--observability)
-11. [Error Handling](#error-handling)
-12. [User Flows](#user-flows)
+11. [Event-Driven Flows](#event-driven-flows)
+12. [Monitoring & Observability](#monitoring--observability)
+13. [Error Handling](#error-handling)
+14. [User Flows](#user-flows)
 
 ---
 
@@ -40,60 +39,133 @@
 
 HireFlow is a role-based hiring platform that manages the full recruitment lifecycle:
 
-- Candidates (JOB_SEEKER) create profiles, browse jobs, apply, and track status updates.
-- Recruiters (RECRUITER) manage companies, post jobs, and process applications.
-- Admins (ADMIN) perform cross-system oversight and protected operations such as user/company moderation and monitoring views.
+- **Candidates (`JOB_SEEKER`)** create profiles, upload resumes/avatars, browse/bookmark jobs, apply, and track status updates.
+- **Recruiters (`RECRUITER`)** manage companies, post jobs, and process candidate applications.
+- **Admins (`ADMIN`)** perform cross-system oversight, user/company moderation, and live system monitoring at `/monitoring`.
 
-The frontend communicates through API Gateway, which routes requests to specialized Spring Boot microservices. PostgreSQL stores transactional data, and Kafka powers asynchronous notification flows for application status updates.
-
+The frontend communicates through the **API Gateway** (`:8080`), which enforces rate limiting, JWT validation, and HTTP caching before routing requests to specialized Spring Boot microservices. PostgreSQL stores transactional data, Redis accelerates public read endpoints, and Apache Kafka powers asynchronous notification flows.
 
 ---
 
 ## Architecture Overview
 
-```
-┌─────────────────────────────────────────────────────────────┐
-│                        CLIENT (Browser/Mobile)               │
-└────────────────────────────┬────────────────────────────────┘
-                             │ HTTP
-                             ▼
-┌─────────────────────────────────────────────────────────────┐
-│                  API Gateway (:8080)                         │
-│  • JWT validation (rejects invalid tokens before routing)   │
-│  • Route: /api/auth/**   → auth_service:8081                │
-│  • Route: /api/users/**  → user_service:8082                │
-│  • Route: /api/jobs/**   → job_service:8083                 │
-│  • Route: /api/companies/**  → company_service:8084         │
-│  • Route: /api/applications/** → application_service:8085   │
-│  • Route: /api/notifications/** → notification_service:8086 │
-└──────┬──────────┬──────────┬──────────┬──────────┬──────────┘
-       │          │          │          │          │
-       ▼          ▼          ▼          ▼          ▼
-  ┌────────┐ ┌────────┐ ┌────────┐ ┌────────┐ ┌────────┐ ┌────────┐
-  │ auth   │ │ user   │ │  job   │ │company │ │  app   │ │notifi- │
-  │ :8081  │ │ :8082  │ │ :8083  │ │ :8084  │ │ :8085  │ │cation  │
-  │        │ │        │ │        │ │        │ │        │ │ :8086  │
-  └───┬────┘ └───┬────┘ └───┬────┘ └───┬────┘ └───┬────┘ └───┬────┘
-      │          │          │          │          │          │
-      └──────────┴──────────┴──────────┴──────────┴──────────┘
-                                   │
-                            ┌──────▼──────┐
-                            │  PostgreSQL  │
-                            │   :5432      │
-                            │  jobapp_db   │
-                            └─────────────┘
-                                   │
-                  ┌────────────────┴────────────────┐
-                  │           Apache Kafka           │
-                  │  Topics: application-events      │
-                  │           job-events             │
-                  └─────────────────────────────────┘
+```mermaid
+flowchart TB
+    CLIENT["Client (React 19 Web / API Consumer)"] -->|"HTTP / REST"| GW["API Gateway (:8080)<br/>JWT Auth · Rate Limiter · ETag / Cache-Control"]
 
-  Infrastructure (optional for dev):
-  ┌─────────────────┐    ┌─────────────────┐
-  │ Eureka Registry  │    │  Config Server  │
-  │    :8761         │    │     :8888        │
-  └─────────────────┘    └─────────────────┘
+    subgraph Discovery["Control Plane"]
+        EUREKA["Eureka Service Registry (:8761)"]
+        CONFIG["Spring Cloud Config Server (:8888)"]
+    end
+
+    subgraph Core["Microservices"]
+        AUTH["auth_service (:8081)"]
+        USER["user_service (:8082)"]
+        JOB["job_service (:8083)"]
+        COMP["company_service (:8084)"]
+        APP["application_service (:8085)"]
+        NOTIF["notification_service (:8086)"]
+    end
+
+    subgraph Infra["Persistence, Cache & Events"]
+        PG[("PostgreSQL (:5432)")]
+        REDIS[("Redis (:6379)")]
+        KAFKA["Apache Kafka (:9092)<br/>Topics: application-events, job-events"]
+        EXT["10 External Job Boards"]
+    end
+
+    GW -->|"/api/auth/**"| AUTH
+    GW -->|"/api/users/**"| USER
+    GW -->|"/api/jobs/**"| JOB
+    GW -->|"/api/companies/**"| COMP
+    GW -->|"/api/applications/**"| APP
+    GW -->|"/api/notifications/**"| NOTIF
+
+    AUTH -->|"WebClient + Resilience4j CB"| USER
+    JOB -->|"6h Scheduler + CB"| EXT
+
+    Core -.->|"Register / Lookup"| EUREKA
+    Core -.->|"Config Fetch"| CONFIG
+
+    AUTH & USER & JOB & COMP & APP & NOTIF --> PG
+    USER & JOB & COMP --> REDIS
+    APP -->|"Produce"| KAFKA
+    KAFKA -->|"Consume"| NOTIF
+```
+
+---
+
+## Data Flow Diagrams (DFD)
+
+### Level 0 — Context Diagram
+
+```mermaid
+flowchart LR
+    C(["Candidate"])
+    R(["Recruiter"])
+    A(["Admin"])
+    E(["External Job Boards"])
+    SYS(("HireFlow System"))
+
+    C -->|"Auth, profile, resume, job search, apply"| SYS
+    SYS -->|"Job feed, application status, alerts"| C
+    R -->|"Company info, job posts, status transitions"| SYS
+    SYS -->|"Applicant list, hiring metrics"| R
+    A -->|"Moderation & monitoring queries"| SYS
+    SYS -->|"Health, JVM/DB metrics, traces"| A
+    E -->|"Scheduled job listings"| SYS
+```
+
+### Level 1 — Microservices & Data Stores
+
+```mermaid
+flowchart TB
+    U(["Authenticated Client"]) -->|"JWT + Request"| GW["1.0 Gateway & Auth<br/>(api_gateway, auth_service)"]
+    GW <-->|"Credentials / Tokens"| DB_AUTH[("Users & Refresh Tokens")]
+
+    GW -->|"Profile / Skills / Avatar"| P_USER["2.0 Profile Service<br/>(user_service)"]
+    P_USER <-->|"Profiles & Skills"| DB_USER[("Profiles DB + Disk")]
+    P_USER <-->|"Cache"| REDIS[("Redis Cache")]
+
+    GW -->|"Jobs / Companies / Bookmarks"| P_JOB["3.0 Job & Company Services<br/>(job_service, company_service)"]
+    EXT(["External Job Boards"]) -->|"6h Import"| P_JOB
+    P_JOB <-->|"Jobs & Companies"| DB_JOB[("Jobs & Companies DB")]
+    P_JOB <-->|"Cache"| REDIS
+
+    GW -->|"Submit / Update Application"| P_APP["4.0 Application Service<br/>(application_service)"]
+    P_APP <-->|"Applications & Resumes"| DB_APP[("Applications DB + Disk")]
+    P_APP -->|"ApplicationStatusEvent"| KAFKA(("Kafka"))
+
+    KAFKA -->|"Consume Event"| P_NOTIF["5.0 Notification Service<br/>(notification_service)"]
+    P_NOTIF <-->|"Notifications"| DB_NOTIF[("Notifications DB")]
+    P_NOTIF -->|"In-App & Email Alert"| U
+```
+
+---
+
+## Event-Driven Sequence Flow
+
+```mermaid
+sequenceDiagram
+    autonumber
+    actor C as Candidate / Recruiter
+    participant GW as API Gateway (:8080)
+    participant APP as application_service (:8085)
+    participant DB as PostgreSQL
+    participant K as Kafka (application-events)
+    participant N as notification_service (:8086)
+
+    C->>GW: POST /api/applications (or PATCH status)
+    GW->>GW: Validate JWT & Rate Limit
+    GW->>APP: Forward request with user claims
+    APP->>DB: Persist Application / Status transition
+    APP->>K: Publish ApplicationEvent
+    APP-->>GW: 201 Created / 200 OK
+    GW-->>C: Response
+
+    K-->>N: Deliver ApplicationEvent
+    N->>DB: Save in-app notification
+    N->>C: Send SMTP email notification (if enabled)
 ```
 
 ---

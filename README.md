@@ -1,46 +1,170 @@
-# HireFlow Platform
-
-Production-style HireFlow platform with microservices backend and role-based frontend, built for hiring workflows across candidates, recruiters, and admins.
+# HireFlow — Microservices Hiring & Talent Platform
 
 [![Build Status](https://github.com/Rajkaran-new/hireflow/actions/workflows/ci.yml/badge.svg)](https://github.com/Rajkaran-new/hireflow/actions/workflows/ci.yml)
 [![Version](https://img.shields.io/badge/version-1.0.0-informational.svg)](https://github.com/Rajkaran-new/hireflow)
-[![Runtime](https://img.shields.io/badge/java-21-orange.svg)](https://www.oracle.com/java/)
+[![Java](https://img.shields.io/badge/Java-21-orange.svg)](https://www.oracle.com/java/)
+[![Spring Boot](https://img.shields.io/badge/Spring%20Boot-3.5-brightgreen.svg)](https://spring.io/projects/spring-boot)
+[![React](https://img.shields.io/badge/React-19-61dafb.svg)](https://react.dev/)
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](#license)
 
-## Latest Project Details
+**HireFlow** is a production-grade, event-driven hiring platform built with a **Spring Boot 3.5 / Spring Cloud** microservices backend and a **React 19 + Vite + Tailwind CSS** role-based frontend. It supports end-to-end recruitment workflows for **Candidates**, **Recruiters**, and **Admins** with distributed tracing, Prometheus/Grafana observability, Redis caching, and Resilience4j fault tolerance.
 
-- Services: 9 microservices (auth, user, job, company, application, notification, api_gateway, config_server, service_registry)
-- Frontend: React + Vite + Tailwind (Node 22), with light/dark themes, a live admin monitoring dashboard
-  at `/monitoring`, a password-reset flow, a notification center with an unread badge, paginated job
-  search, and confirmation dialogs guarding every destructive action
-- Backend: Java 21 (Spring Boot 3.5, Spring Cloud), PostgreSQL per service, Kafka for event-driven notifications
-- Resilience & Security: JWT + role-based `@PreAuthorize` RBAC, Resilience4j circuit breakers (auth → user), and a gateway-level per-client-IP rate limiter (stricter on `/api/auth/login`/`register`)
-- Candidate features: saved/bookmarked jobs (`job_service`), resume upload on applications and profile avatar upload (local disk storage, volume-mounted in Docker) — see `API_DOCS.md` for endpoints
-- External job import: `job_service` pulls listings from 10 external job boards on a 6-hour scheduler (Adzuna, Findwork, JobDataLake need a free API key; Himalayas, Arbeitnow, AI Dev Jobs, AI Jobs Co, Freehire, Remotive, and Jobicy work with no key at all), each behind its own Resilience4j circuit breaker — see `job_service/src/main/resources/application.properties`
-- Caching: Redis-backed `@Cacheable` query caching on public read endpoints (`job_service`, `company_service`, `user_service`, 2–15 min TTLs depending on how often the data changes, evicted on writes) plus gateway-level HTTP caching (`Cache-Control` + weak `ETag`/`304` via `api_gateway`'s `CacheControlFilter`/`ScopedEtagFilter`) on the same public GET routes
-- Observability: Prometheus metrics + Zipkin distributed tracing on every service, Grafana dashboards in `operations/grafana/`, k6 load tests in `performance/k6/`
-- CI: GitHub Actions (build, test, integration smoke, Docker image build) — all 7 HTTP-facing services (including `api_gateway`) run their test suites in CI, not just build
-- Code Coverage: frontend (Vitest) + backend (JaCoCo, wired via the root `pom.xml` for every module) reported to Codecov — `job_service`, `application_service`, `auth_service`, `user_service`, `company_service`, and `notification_service` all have real unit tests over their service layers; `api_gateway` covers CORS/rate-limiting; `config_server` and `service_registry` still have only the Spring Boot stub test
-- Deployment: three documented paths. SSH-based CI scripts (`deploy-uat.sh`/`deploy-production.sh`) are present but **inactive** (templates — see `DEPLOYMENT_SCRIPTS.md`). `OCI_DEPLOYMENT_GUIDE.md` is a full from-zero walkthrough for deploying the stack across three Oracle Cloud Always Free VMs, using a split `docker-compose.core.yml` (backend, private subnet) + `docker-compose.edge.yml` (frontend, public subnet) topology instead of the single all-in-one `docker-compose.yml` used for local dev. `AWS_DEPLOYMENT_GUIDE.md` is the single-instance alternative — one right-sized EC2 instance running the unmodified `docker-compose.yml`, with real (not free-tier) pricing, since AWS has no free tier generous enough to fit this stack.
-- Full API reference and architecture notes: see [`API_DOCS.md`](./API_DOCS.md); local run-from-source walkthrough: see [`STARTUP.md`](./STARTUP.md); cloud deployment walkthroughs: see [`OCI_DEPLOYMENT_GUIDE.md`](./OCI_DEPLOYMENT_GUIDE.md) (free, 3-VM split) and [`AWS_DEPLOYMENT_GUIDE.md`](./AWS_DEPLOYMENT_GUIDE.md) (paid, single instance)
+---
 
 ## Table of Contents
 
-- [About](#about)
-- [Latest Project Details](#latest-project-details)
+- [Key Features](#key-features)
+- [System Architecture](#system-architecture)
+- [Data Flow Diagrams (DFD)](#data-flow-diagrams-dfd)
+- [Microservices Catalog](#microservices-catalog)
 - [Screenshots](#screenshots)
-- [Built With](#built-with)
+- [Tech Stack](#tech-stack)
 - [Getting Started](#getting-started)
-- [Usage](#usage)
 - [Observability & Admin Tools](#observability--admin-tools)
 - [Project Structure](#project-structure)
 - [Testing](#testing)
 - [Deployment](#deployment)
+- [Author & Maintainer](#author--maintainer)
 - [Contributing](#contributing)
 - [License](#license)
 
-## About
+---
 
-This project provides a complete hiring lifecycle system: authentication, profiles, jobs, companies, applications, and notifications behind an API Gateway. It is designed for teams that want a modular microservices backend with a modern React frontend, Docker-first local setup, and production-grade observability (metrics, tracing, dashboards) baked in rather than bolted on later.
+## Key Features
+
+- **Role-Based Access Control (RBAC):** JWT authentication (access + DB-backed refresh tokens) with `@PreAuthorize` enforcement for `JOB_SEEKER`, `RECRUITER`, and `ADMIN` roles.
+- **Fault-Tolerant API Gateway:** Per-client-IP rate limiting (stricter on `/api/auth/login` and `/api/auth/register`), JWT pre-validation, CORS, security headers, trace-ID propagation, and weak `ETag` / `304` HTTP caching.
+- **Candidate Experience:** Paginated job search, saved/bookmarked jobs (`job_service`), resume upload on applications, profile avatar upload, and a real-time notification center with unread badge.
+- **Automated External Job Aggregation:** `job_service` imports listings from 10 external job boards on a 6-hour schedule (Adzuna, Findwork, JobDataLake with free API keys; Himalayas, Arbeitnow, AI Dev Jobs, AI Jobs Co, Freehire, Remotive, and Jobicy key-free), each isolated behind a Resilience4j circuit breaker.
+- **Event-Driven Notifications:** `application_service` publishes domain events to Apache Kafka; `notification_service` consumes them asynchronously to create in-app and email notifications.
+- **Two-Layer Caching:** Redis-backed `@Cacheable` query caching (`job_service`, `company_service`, `user_service`, 2–15 min TTLs with write eviction) paired with gateway-level HTTP `Cache-Control` + `ETag` caching.
+- **Modern Frontend:** React 19 + Vite + Tailwind CSS with light/dark theme persistence, password-reset flow, confirmation dialogs on destructive actions, and a live admin monitoring deck at `/monitoring`.
+
+---
+
+## System Architecture
+
+```mermaid
+flowchart TB
+    subgraph Client["Client Layer"]
+        UI["React 19 Frontend (:5173 / :80)"]
+    end
+
+    subgraph Edge["Edge & Discovery"]
+        GW["API Gateway (:8080)<br/>JWT Auth · Rate Limiter · ETag Cache"]
+        EUREKA["Service Registry / Eureka (:8761)"]
+        CFG["Config Server (:8888)"]
+    end
+
+    subgraph Services["Domain Microservices"]
+        AUTH["Auth Service (:8081)"]
+        USER["User Service (:8082)"]
+        JOB["Job Service (:8083)"]
+        COMP["Company Service (:8084)"]
+        APP["Application Service (:8085)"]
+        NOTIF["Notification Service (:8086)"]
+    end
+
+    subgraph Data["Data, Cache & Messaging"]
+        PG[("PostgreSQL (:5432)")]
+        REDIS[("Redis (:6379)")]
+        KAFKA["Apache Kafka (:9092)"]
+        EXT["10 External Job Boards"]
+    end
+
+    subgraph Obs["Observability"]
+        ZIPKIN["Zipkin Tracing (:9411)"]
+        PROM["Prometheus Metrics"]
+        GRAF["Grafana Dashboards"]
+    end
+
+    UI -->|HTTP / REST| GW
+    GW --> AUTH & USER & JOB & COMP & APP & NOTIF
+    AUTH -->|Resilience4j WebClient| USER
+    JOB -->|6h Scheduler + Circuit Breakers| EXT
+
+    Services -.->|Register / Discover| EUREKA
+    Services -.->|Fetch Config| CFG
+
+    AUTH & USER & JOB & COMP & APP & NOTIF --> PG
+    USER & JOB & COMP --> REDIS
+    APP -->|Publish Events| KAFKA
+    KAFKA -->|Consume Events| NOTIF
+
+    GW & Services -.->|Spans| ZIPKIN
+    GW & Services -.->|/actuator/prometheus| PROM
+    PROM --> GRAF
+```
+
+---
+
+## Data Flow Diagrams (DFD)
+
+### Level 0 — Context Diagram
+
+```mermaid
+flowchart LR
+    CAND(["Candidate (JOB_SEEKER)"])
+    REC(["Recruiter (RECRUITER)"])
+    ADM(["Admin (ADMIN)"])
+    EXT(["External Job Boards"])
+
+    HF(("HireFlow Platform"))
+
+    CAND -->|"Register, profile, resume, job search, apply"| HF
+    HF -->|"Job listings, application status, notifications"| CAND
+
+    REC -->|"Company profile, job postings, status updates"| HF
+    HF -->|"Candidate applications, analytics"| REC
+
+    ADM -->|"Moderation, system health queries"| HF
+    HF -->|"Metrics, circuit breaker state, traces"| ADM
+
+    EXT -->|"Scheduled job feed imports"| HF
+```
+
+### Level 1 — Microservices & Data Flow
+
+```mermaid
+flowchart TB
+    USR(["Users (Candidate / Recruiter / Admin)"]) -->|"HTTPS + JWT"| P1["1.0 API Gateway & Auth<br/>(api_gateway, auth_service)"]
+    P1 <-->|"Credentials & Refresh Tokens"| D1[("D1: Users & Tokens DB")]
+
+    P1 -->|"Profile & Skills"| P2["2.0 Profile Management<br/>(user_service)"]
+    P2 <-->|"Profiles, Skills, Avatars"| D2[("D2: Profiles DB + Disk")]
+    P2 <-->|"Cached Profiles"| C1[("Redis Cache")]
+
+    P1 -->|"Job Search & Bookmarks"| P3["3.0 Job & Company Catalog<br/>(job_service, company_service)"]
+    EXT(["External Job Boards"]) -->|"6h Import"| P3
+    P3 <-->|"Jobs, Companies, Saved Jobs"| D3[("D3: Jobs & Companies DB")]
+    P3 <-->|"Cached Listings"| C1
+
+    P1 -->|"Apply / Update Status"| P4["4.0 Application Processing<br/>(application_service)"]
+    P4 <-->|"Applications & Resumes"| D4[("D4: Applications DB + Disk")]
+    P4 -->|"application-events"| K1(("Kafka Broker"))
+
+    K1 -->|"Consume Event"| P5["5.0 Notification Engine<br/>(notification_service)"]
+    P5 -->|"Persist Alerts"| D5[("D5: Notifications DB")]
+    P5 -->|"In-App Alerts & Email"| USR
+```
+
+---
+
+## Microservices Catalog
+
+| Service | Port | Bounded Context | Key Technologies |
+|---|---:|---|---|
+| `api_gateway` | `8080` | Edge routing, JWT filter, rate limiting, ETag caching | Spring Cloud Gateway, Redis/Bucket4j |
+| `auth_service` | `8081` | Registration, login, JWT & refresh tokens, password reset | Spring Security, Resilience4j, PostgreSQL |
+| `user_service` | `8082` | Candidate/recruiter profiles, skills, avatar uploads | Spring Data JPA, Redis, Local Storage |
+| `job_service` | `8083` | Job CRUD, search/pagination, saved jobs, 10-board importer | Spring Data JPA, Redis, Resilience4j |
+| `company_service` | `8084` | Company profiles and recruiter associations | Spring Data JPA, Redis |
+| `application_service` | `8085` | Job applications, status state machine, resume uploads | Spring Data JPA, Kafka Producer |
+| `notification_service` | `8086` | Async notifications (in-app & SMTP email) | Spring Kafka Consumer, JavaMail |
+| `service_registry` | `8761` | Service discovery | Netflix Eureka Server |
+| `config_server` | `8888` | Centralized configuration | Spring Cloud Config |
+
+---
 
 ## Screenshots
 
@@ -49,160 +173,135 @@ This project provides a complete hiring lifecycle system: authentication, profil
 | ![Login](samples/login-page.png) | ![Admin dashboard](samples/admin-dashboard.jpeg) |
 | ![Jobs](samples/jobs-page.jpeg) | ![Monitoring dashboard](samples/monitoring-page.jpeg) |
 
-## Built With
+---
 
-- Java 21, Spring Boot 3.5, Spring Cloud (Gateway, Eureka, Config Server)
-- Resilience4j (circuit breakers, rate limiting), Kafka (event-driven notifications)
-- React 19 + Vite + Tailwind CSS
-- PostgreSQL, Redis (query caching), Prometheus, Zipkin, Grafana, k6
-- Docker Compose, GitHub Actions
+## Tech Stack
+
+- **Backend:** Java 21, Spring Boot 3.5.11, Spring Cloud 2025.0.1 (Gateway, Eureka, Config Server), Resilience4j
+- **Frontend:** React 19, Vite, Tailwind CSS, TanStack React Query, Axios, Zod
+- **Data & Messaging:** PostgreSQL, Redis, Apache Kafka + Zookeeper
+- **Observability:** Prometheus, Zipkin, Grafana, k6 load testing
+- **Testing & CI:** JUnit 5, JaCoCo, Vitest, React Testing Library, Playwright, GitHub Actions, Docker Compose
+
+---
 
 ## Getting Started
 
 ### Prerequisites
 
-- Java 21+
-- Node.js 22+
-- Docker + Docker Compose
+- **Java 21+**
+- **Node.js 22+**
+- **Docker & Docker Compose**
 
-### Installation
+### 1. Clone & Configure
 
 ```bash
 git clone https://github.com/Rajkaran-new/hireflow.git
 cd hireflow
-```
-
-Frontend:
-
-```bash
-cd frontend
-npm install
-```
-
-### Configuration
-
-```bash
 cp .env.example .env
 cp frontend/.env.example frontend/.env
 ```
 
-Root `.env` covers backend secrets (`JWT_SECRET`, `CORS_ALLOWED_ORIGINS`, `MAIL_USERNAME`/`MAIL_PASSWORD`).
-Frontend `.env` covers `VITE_API_BASE_URL`, `VITE_ALLOW_SELF_REGISTER`, and `VITE_ZIPKIN_URL` (used by the
-admin dashboard's "Open Zipkin Traces" link). See [`STARTUP.md`](./STARTUP.md) for the full list of
-backend environment variables and running services from source (without Docker).
+- Root `.env` configures backend secrets (`JWT_SECRET`, `CORS_ALLOWED_ORIGINS`, `MAIL_USERNAME`/`MAIL_PASSWORD`).
+- `frontend/.env` configures `VITE_API_BASE_URL`, `VITE_ALLOW_SELF_REGISTER`, and `VITE_ZIPKIN_URL`.
+- See [`STARTUP.md`](./STARTUP.md) for running services directly from source without Docker.
 
-## Usage
-
-Start full local stack (Postgres, Redis, Kafka, Zipkin, all 9 services):
+### 2. Run Full Stack with Docker Compose
 
 ```bash
 docker compose up -d --build
 ```
 
-A seeded admin account is available by default in Compose (`admin@hireflow.local` / `Pass123!`,
-controlled via `ADMIN_SEED_*` env vars — see `API_DOCS.md`).
+A default seeded admin account is available in Compose (`admin@hireflow.local` / `Pass123!`, configurable via `ADMIN_SEED_*` env vars — see [`API_DOCS.md`](./API_DOCS.md)).
 
-Frontend dev:
+### 3. Run Frontend Dev Server (Optional)
 
 ```bash
 cd frontend
+npm install
 npm run dev
 ```
 
-Run validation scripts (PowerShell on Windows or use WSL):
+### 4. Run Local Validation Scripts
 
 ```powershell
 ./scripts/synthetic-checks.ps1   # route/guard smoke checks against the gateway
 ./scripts/journey-checks.ps1     # candidate/employer/admin end-to-end flows
 ```
 
-Additional local-ops scripts live in `scripts/` — environment validation, one-command bootstrap, demo
-data seeding, DB backup/restore, failure-injection drills, and a lightweight logs/health dashboard. See
-the "Local Operations Scripts" section of [`STARTUP.md`](./STARTUP.md) for the full list.
+Additional local-ops scripts (bootstrap, demo data seeding, DB backup/restore, failure-injection drills, and health dashboard) live in `scripts/` — see [`STARTUP.md`](./STARTUP.md).
+
+---
 
 ## Observability & Admin Tools
 
-- **Admin monitoring dashboard** — `/monitoring` in the frontend (ADMIN role required). Live per-service
-  health, heap/CPU, DB connections, request counts, circuit-breaker state, and gateway rate-limit
-  rejections, with sparkline history, pin/reorder, and JSON export.
-- **Zipkin** — distributed traces across all 7 HTTP-facing services, at `http://localhost:9411/zipkin/`
-  (also linked directly from the admin dashboard).
-- **Prometheus** — every service exposes `/actuator/prometheus`; see `API_DOCS.md` for the scrape config.
-- **Grafana** — pre-built dashboards in `operations/grafana/dashboards/` (service overview, Kafka/DB
-  overview) — import into any Grafana instance pointed at the Prometheus scrape config.
-- **k6 load tests** — `performance/k6/` (login → search → apply journey, notification read path). Run with
-  `k6 run performance/k6/login-search-apply.js` against a running stack.
+- **Admin Monitoring Dashboard:** Available at `/monitoring` (`ADMIN` role required) — live per-service health, heap/CPU, DB connections, request counts, circuit-breaker states, and gateway rate-limit rejections with sparklines and JSON export.
+- **Zipkin:** Distributed traces across all 7 HTTP-facing services at `http://localhost:9411/zipkin/`.
+- **Prometheus:** Every service exposes `/actuator/prometheus` (scrape config in [`API_DOCS.md`](./API_DOCS.md)).
+- **Grafana:** Pre-built dashboards in `operations/grafana/dashboards/` (service overview, Kafka/DB overview).
+- **k6 Load Tests:** Scripts in `performance/k6/` (`k6 run performance/k6/login-search-apply.js`).
+
+---
 
 ## Project Structure
 
-- `frontend/` - React app (incl. the admin monitoring dashboard)
-- `auth_service/`, `user_service/`, `job_service/`, `company_service/`, `application_service/`,
-  `notification_service/` - Java microservices
-- `api_gateway/`, `service_registry/`, `config_server/` - infra services
-- `pom.xml` - Maven parent (shared dependency/plugin management, incl. JaCoCo for every module)
-- `operations/grafana/` - Grafana dashboard JSON
-- `performance/k6/` - k6 load test scripts
-- `scripts/` - local-ops PowerShell scripts (validation, seeding, backup/restore, failure drills,
-  deployment templates) — see `STARTUP.md` for the full catalog
-- `docker-compose.yml` - full local stack (Postgres, Redis, Kafka, Zipkin, all 9 services)
-- `docker-compose.core.yml` / `docker-compose.edge.yml` - the same backend/frontend split for a multi-VM
-  cloud deployment (backend services + frontend on separate hosts) — see `OCI_DEPLOYMENT_GUIDE.md`
-- `.github/workflows/ci.yml` - CI pipeline
-- `API_DOCS.md` - full API reference and architecture notes
-- `STARTUP.md` - run-from-source guide (no Docker)
-- `ENVIRONMENTS.md` - dev/uat/prod environment setup: Spring profiles, `env/*.env` files, branch flow
-- `OCI_DEPLOYMENT_GUIDE.md` - from-zero walkthrough for deploying to Oracle Cloud Always Free tier
-- `AWS_DEPLOYMENT_GUIDE.md` - from-zero walkthrough for deploying to a single AWS EC2 instance (paid, no AWS free tier is large enough for this stack)
+```text
+hireflow/
+├── api_gateway/            # Spring Cloud Gateway, JWT filter, rate limiter, ETag cache
+├── auth_service/           # Authentication, JWT/refresh tokens, password reset
+├── user_service/           # Profiles, skills, avatar storage
+├── job_service/            # Jobs, search, bookmarks, external job board importer
+├── company_service/        # Companies & recruiters
+├── application_service/    # Applications, state machine, resume storage, Kafka producer
+├── notification_service/   # Kafka consumer, in-app & email notifications
+├── service_registry/       # Eureka discovery server
+├── config_server/          # Centralized Spring Cloud Config
+├── frontend/               # React 19 + Vite + Tailwind app
+├── operations/grafana/     # Grafana dashboard JSONs
+├── performance/k6/         # k6 load testing scripts
+├── scripts/                # PowerShell ops, validation, seeding & deploy templates
+├── .github/workflows/      # GitHub Actions CI/CD pipeline
+├── docker-compose.yml      # Full local stack (15 containers)
+├── docker-compose.core.yml # Backend split compose (cloud private subnet)
+├── docker-compose.edge.yml # Frontend/proxy split compose (cloud public subnet)
+├── API_DOCS.md             # Full API reference, DFDs & architecture notes
+├── STARTUP.md              # Local run-from-source & ops scripts guide
+├── ENVIRONMENTS.md         # Dev/UAT/Prod Spring profiles & branch flow
+├── OCI_DEPLOYMENT_GUIDE.md # Oracle Cloud Always Free 3-VM deployment guide
+└── AWS_DEPLOYMENT_GUIDE.md # Single-EC2 AWS deployment guide
+```
+
+---
 
 ## Testing
 
-- Backend: `./mvnw clean verify` per-service (JaCoCo coverage report generated for every module).
-  `job_service` and `application_service` have real unit tests over their service layer (pagination,
-  search, the `ApplicationStatus` state machine, Kafka publish behavior, saved-jobs, resume upload);
-  `auth_service` has an integration test over register/login; `api_gateway` has tests for CORS, the
-  rate limiter, and the JWT auth filter's public-path allowlist (including the avatar exception);
-  `user_service` (profile/skills/avatar upload), `company_service` (companies/recruiters),
-  and `notification_service` (notifications, read/unread state) now have real unit tests over their
-  service layers as well. `config_server` and `service_registry` still have only the Spring Boot stub
-  test — they're thin infra wrappers with no custom logic to cover.
-- Frontend: `npm run test` (Vitest + React Testing Library — component tests cover the theme toggle,
-  account dropdown, and the reusable confirmation-dialog system) and `npm run test:e2e` (Playwright)
-- CI runs the full backend test matrix (all 7 HTTP-facing services) plus an integration smoke stage that
-  spins up the full Docker Compose stack and runs the synthetic + journey scripts above.
+- **Backend:** `./mvnw clean verify` per service (JaCoCo coverage reports generated via root `pom.xml`). Unit/integration tests cover `job_service`, `application_service`, `auth_service`, `user_service`, `company_service`, `notification_service`, and `api_gateway`.
+- **Frontend:** `npm run test` (Vitest + React Testing Library) and `npm run test:e2e` (Playwright).
+- **CI Pipeline:** GitHub Actions runs the full backend test matrix, frontend tests, Docker builds, and an integration smoke stage against the full Compose stack.
+
+---
 
 ## Deployment
 
-Three paths are documented:
+Three deployment paths are documented:
 
-- **CI-driven SSH deploy (template, inactive)** — `scripts/deploy-uat.sh` and `scripts/deploy-production.sh`,
-  wired into `.github/workflows/ci.yml` as `deploy-uat`/`deploy-prod` jobs. Detailed instructions
-  are in `DEPLOYMENT_SCRIPTS.md`; environment/profile setup is in `ENVIRONMENTS.md`.
+1. **Oracle Cloud Always Free (3-VM Split, Free):** [`OCI_DEPLOYMENT_GUIDE.md`](./OCI_DEPLOYMENT_GUIDE.md) — `docker-compose.core.yml` on a private-subnet VM + `docker-compose.edge.yml` reverse proxy on a public-subnet VM.
+2. **AWS EC2 (Single Instance, Paid):** [`AWS_DEPLOYMENT_GUIDE.md`](./AWS_DEPLOYMENT_GUIDE.md) — full `docker-compose.yml` on a right-sized EC2 instance with Elastic IP, CORS, and AWS Budgets safety net.
+3. **CI-Driven SSH Deploy (Template):** `scripts/deploy-uat.sh` and `scripts/deploy-production.sh` wired into `.github/workflows/ci.yml` — see [`DEPLOYMENT_SCRIPTS.md`](./DEPLOYMENT_SCRIPTS.md) and [`ENVIRONMENTS.md`](./ENVIRONMENTS.md).
 
-  > Note: the real SSH + Docker logic in both scripts is currently commented out — they print a placeholder
-  > and exit successfully so the pipeline stays green. To enable real deployments:
-  > 1. Provision servers and ensure Docker is installed
-  > 2. Add secrets in GitHub repo settings: `UAT_DEPLOY_KEY`, `UAT_HOST`, `UAT_USER`, `PROD_DEPLOY_KEY`, `PROD_HOST`, `PROD_USER`
-  > 3. Uncomment the `REAL DEPLOYMENT` block in the relevant script and adjust paths
-
-- **Manual Oracle Cloud deployment (documented, self-hosted, free)** — [`OCI_DEPLOYMENT_GUIDE.md`](./OCI_DEPLOYMENT_GUIDE.md)
-  walks through deploying the full stack across three Oracle Cloud Always Free VMs: backend services
-  (`docker-compose.core.yml`) on a private-subnet VM, the frontend (`docker-compose.edge.yml`) on a
-  public-subnet VM acting as reverse proxy, with networking, security lists, and troubleshooting covered
-  end to end.
-
-- **Manual AWS deployment (documented, self-hosted, paid)** — [`AWS_DEPLOYMENT_GUIDE.md`](./AWS_DEPLOYMENT_GUIDE.md)
-  walks through deploying the unmodified `docker-compose.yml` (all 15 containers) to a single right-sized
-  EC2 instance, since AWS's free tier (1 GB RAM) can't fit this stack. Covers instance sizing, security
-  groups, Elastic IP setup and its real (non-free) cost, Windows-specific SSH setup, CORS configuration for
-  the deployed origin, an AWS Budgets auto-stop safety net, and stop/resume procedures.
+---
 
 ## Author & Maintainer
 
-- **Rajkaran Yadav** — [GitHub](https://github.com/Rajkaran-new) · [yadavrajkaran854@gmail.com](mailto:yadavrajkaran854@gmail.com)
+- **Rajkaran Yadav** — [GitHub (@Rajkaran-new)](https://github.com/Rajkaran-new) · [yadavrajkaran854@gmail.com](mailto:yadavrajkaran854@gmail.com)
+
+---
 
 ## Contributing
 
-Contributions welcome. Please open issues or PRs.
+Contributions are welcome! Please open an issue or submit a pull request.
+
+---
 
 ## License
 
