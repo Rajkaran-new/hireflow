@@ -166,13 +166,6 @@ flowchart TB
 
 ---
 
-## Screenshots
-
-| | |
-|---|---|
-| ![Login](samples/login-page.png) | ![Admin dashboard](samples/admin-dashboard.jpeg) |
-| ![Jobs](samples/jobs-page.jpeg) | ![Monitoring dashboard](samples/monitoring-page.jpeg) |
-
 ---
 
 ## Tech Stack
