@@ -50,7 +50,7 @@ jobs:
           fail_ci_if_error: false
 
       - name: Upload frontend artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         if: always()
         with:
           name: frontend-dist
@@ -123,7 +123,7 @@ jobs:
           exit 1
 
       - name: Upload test results
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         if: always()
         with:
           name: test-results-${{ matrix.service }}
@@ -139,7 +139,7 @@ jobs:
           fail_ci_if_error: false
 
       - name: Upload service artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         if: always()
         with:
           name: jar-${{ matrix.service }}
@@ -206,7 +206,7 @@ jobs:
           exit 1
 
       - name: Upload infra artifacts
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         if: always()
         with:
           name: infra-jars
@@ -422,7 +422,7 @@ jobs:
 
       - name: Upload integration logs
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: compose-smoke-logs
           path: compose-smoke.log
