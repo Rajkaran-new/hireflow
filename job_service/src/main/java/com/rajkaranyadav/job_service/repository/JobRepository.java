@@ -31,4 +31,16 @@ public interface JobRepository extends JpaRepository<Job, Long> {
                                            @Param("minSalary") Double minSalary,
                                            @Param("maxExperience") Integer maxExperience,
                                            Pageable pageable);
+
+
+    @Query("""
+    SELECT j FROM Job j
+    WHERE j.status = :status
+    AND j.id <> :jobId
+    ORDER BY j.createdAt DESC, j.id DESC
+    """)
+    List<Job> findRecommendationCandidates(
+        @Param("jobId") Long jobId,
+        @Param("status") JobStatus status,
+        Pageable pageable);
 }

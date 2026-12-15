@@ -68,7 +68,14 @@ public class JobController {
     public ResponseEntity<JobResponseDTO> getJobById(@PathVariable("id") Long id) {
         return ResponseEntity.ok(jobService.getJobById(id));
     }
+    @GetMapping("/{id}/similar")
+    public ResponseEntity<List<JobResponseDTO>> getSimilarJobs(
+        @PathVariable("id") Long id,
+        @RequestParam(name = "limit", defaultValue = "5") int limit) {
 
+    return ResponseEntity.ok(
+            jobService.getSimilarJobs(id, limit));
+    }
     @GetMapping("/company/{companyId}")
     public ResponseEntity<Page<JobResponseDTO>> getJobsByCompany(
             @PathVariable("companyId") Long companyId,
