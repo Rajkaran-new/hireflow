@@ -109,7 +109,18 @@ jobs:
           SPRING_DATASOURCE_PASSWORD: manager
           SPRING_CLOUD_VAULT_ENABLED: false
           EUREKA_CLIENT_ENABLED: false
-        run: ./mvnw clean verify -DskipTests=false --no-transfer-progress
+        run: |
+          for attempt in 1 2 3; do
+            if ./mvnw clean verify -DskipTests=false --no-transfer-progress; then
+              exit 0
+            fi
+            if [ "$attempt" -lt 3 ]; then
+              echo "Maven download/build failed (attempt $attempt/3); retrying in 10 seconds..."
+              sleep 10
+            fi
+          done
+          echo "Maven build failed after 3 attempts."
+          exit 1
 
       - name: Upload test results
         uses: actions/upload-artifact@v4
@@ -151,15 +162,48 @@ jobs:
 
       - name: Build service_registry
         working-directory: ./service_registry
-        run: ./mvnw clean package -DskipTests --no-transfer-progress
+        run: |
+          for attempt in 1 2 3; do
+            if ./mvnw clean package -DskipTests --no-transfer-progress; then
+              exit 0
+            fi
+            if [ "$attempt" -lt 3 ]; then
+              echo "Maven download/build failed (attempt $attempt/3); retrying in 10 seconds..."
+              sleep 10
+            fi
+          done
+          echo "Maven build failed after 3 attempts."
+          exit 1
 
       - name: Build config_server
         working-directory: ./config_server
-        run: ./mvnw clean package -DskipTests --no-transfer-progress
+        run: |
+          for attempt in 1 2 3; do
+            if ./mvnw clean package -DskipTests --no-transfer-progress; then
+              exit 0
+            fi
+            if [ "$attempt" -lt 3 ]; then
+              echo "Maven download/build failed (attempt $attempt/3); retrying in 10 seconds..."
+              sleep 10
+            fi
+          done
+          echo "Maven build failed after 3 attempts."
+          exit 1
 
       - name: Build api_gateway
         working-directory: ./api_gateway
-        run: ./mvnw clean package -DskipTests --no-transfer-progress
+        run: |
+          for attempt in 1 2 3; do
+            if ./mvnw clean package -DskipTests --no-transfer-progress; then
+              exit 0
+            fi
+            if [ "$attempt" -lt 3 ]; then
+              echo "Maven download/build failed (attempt $attempt/3); retrying in 10 seconds..."
+              sleep 10
+            fi
+          done
+          echo "Maven build failed after 3 attempts."
+          exit 1
 
       - name: Upload infra artifacts
         uses: actions/upload-artifact@v4
@@ -278,7 +322,18 @@ jobs:
 
       - name: Gateway contract compile check
         working-directory: ./api_gateway
-        run: ./mvnw clean compile --no-transfer-progress
+        run: |
+          for attempt in 1 2 3; do
+            if ./mvnw clean compile --no-transfer-progress; then
+              exit 0
+            fi
+            if [ "$attempt" -lt 3 ]; then
+              echo "Maven download/build failed (attempt $attempt/3); retrying in 10 seconds..."
+              sleep 10
+            fi
+          done
+          echo "Maven build failed after 3 attempts."
+          exit 1
 
       - name: Set up Node.js
         uses: actions/setup-node@v4
