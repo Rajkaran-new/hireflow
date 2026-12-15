@@ -21,4 +21,5 @@ public interface IJobService {
     void unsaveJob(Long userId, Long jobId);
     Page<JobResponseDTO> getSavedJobs(Long userId, int page, int size);
     List<Long> getSavedJobIds(Long userId);
+    List<JobResponseDTO> getSimilarJobs(Long jobId, int limit);
 }

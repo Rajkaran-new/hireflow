@@ -340,4 +340,163 @@ class JobServiceImplTest {
 
         assertThat(result).containsExactly(5L, 7L);
     }
+
+    @Test
+    void getSimilarJobs_ranksJobsBySimilarity() {
+
+    Job original = savedJob();
+
+    Job highlySimilar = savedJob();
+    highlySimilar.setId(6L);
+
+    Job partiallySimilar = savedJob();
+    partiallySimilar.setId(7L);
+    partiallySimilar.setTitle("Java Developer");
+
+    when(jobRepository.findById(5L))
+            .thenReturn(Optional.of(original));
+
+    when(jobRepository.findRecommendationCandidates(
+            eq(5L), eq(JobStatus.OPEN), any(Pageable.class)))
+            .thenReturn(List.of(partiallySimilar, highlySimilar));
+
+    when(jobSkillRepository.findByJobIdIn(anyList()))
+            .thenReturn(List.of(
+                    JobSkill.builder()
+                            .jobId(5L).skillName("Java").build(),
+                    JobSkill.builder()
+                            .jobId(5L).skillName("Spring Boot").build(),
+                    JobSkill.builder()
+                            .jobId(6L).skillName("Java").build(),
+                    JobSkill.builder()
+                            .jobId(6L).skillName("Spring Boot").build(),
+                    JobSkill.builder()
+                            .jobId(7L).skillName("Java").build()
+            ));
+
+        List<JobResponseDTO> result =
+            jobService.getSimilarJobs(5L, 5);
+
+        assertThat(result)
+            .extracting(JobResponseDTO::getId)
+            .containsExactly(6L, 7L);
+        }
+
+        @Test
+void getSimilarJobs_jobNotFound_throwsException() {
+
+    when(jobRepository.findById(99L))
+            .thenReturn(Optional.empty());
+
+    assertThatThrownBy(() ->
+            jobService.getSimilarJobs(99L, 5))
+            .isInstanceOf(ResourceNotFoundException.class)
+            .hasMessageContaining("99");
+
+    verify(jobRepository, never())
+            .findRecommendationCandidates(
+                    anyLong(), any(JobStatus.class),
+                    any(Pageable.class));
+}
+
+@Test
+void getSimilarJobs_noCandidates_returnsEmptyList() {
+
+    when(jobRepository.findById(5L))
+            .thenReturn(Optional.of(savedJob()));
+
+    when(jobRepository.findRecommendationCandidates(
+            eq(5L), eq(JobStatus.OPEN), any(Pageable.class)))
+            .thenReturn(List.of());
+
+    List<JobResponseDTO> result =
+            jobService.getSimilarJobs(5L, 5);
+
+    assertThat(result).isEmpty();
+
+    verify(jobSkillRepository, never())
+            .findByJobIdIn(anyList());
+}
+
+@Test
+void getSimilarJobs_respectsRequestedLimit() {
+
+    Job original = savedJob();
+
+    Job candidate1 = savedJob();
+    candidate1.setId(6L);
+
+    Job candidate2 = savedJob();
+    candidate2.setId(7L);
+
+    when(jobRepository.findById(5L))
+            .thenReturn(Optional.of(original));
+
+    when(jobRepository.findRecommendationCandidates(
+            eq(5L), eq(JobStatus.OPEN), any(Pageable.class)))
+            .thenReturn(List.of(candidate1, candidate2));
+
+    when(jobSkillRepository.findByJobIdIn(anyList()))
+            .thenReturn(List.of());
+
+    List<JobResponseDTO> result =
+            jobService.getSimilarJobs(5L, 1);
+
+    assertThat(result).hasSize(1);
+}
+
+
+@Test
+void getSimilarJobs_filtersIrrelevantJobs() {
+
+    Job original = savedJob();
+
+    Job irrelevant = savedJob();
+    irrelevant.setId(8L);
+    irrelevant.setTitle("Graphic Designer");
+
+    when(jobRepository.findById(5L))
+            .thenReturn(Optional.of(original));
+
+    when(jobRepository.findRecommendationCandidates(
+            eq(5L), eq(JobStatus.OPEN), any(Pageable.class)))
+            .thenReturn(List.of(irrelevant));
+
+    when(jobSkillRepository.findByJobIdIn(anyList()))
+            .thenReturn(List.of());
+
+    List<JobResponseDTO> result =
+            jobService.getSimilarJobs(5L, 5);
+
+    assertThat(result).isEmpty();
+}
+@Test
+void getSimilarJobs_fetchesSkillsInSingleBatch() {
+
+    Job original = savedJob();
+    Job candidate = savedJob();
+    candidate.setId(6L);
+
+    when(jobRepository.findById(5L))
+            .thenReturn(Optional.of(original));
+
+    when(jobRepository.findRecommendationCandidates(
+            eq(5L), eq(JobStatus.OPEN), any(Pageable.class)))
+            .thenReturn(List.of(candidate));
+
+    when(jobSkillRepository.findByJobIdIn(anyList()))
+            .thenReturn(List.of());
+
+    jobService.getSimilarJobs(5L, 5);
+
+    verify(jobSkillRepository, times(1))
+            .findByJobIdIn(List.of(5L, 6L));
+
+    verify(jobSkillRepository, never())
+            .findByJobId(anyLong());
+}
+
+
+
+
 }
