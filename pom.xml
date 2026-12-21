@@ -28,8 +28,8 @@
         <spring-boot.version>3.5.11</spring-boot.version>
         <spring-cloud.version>2025.0.1</spring-cloud.version>
         <spring-restdocs.version>3.0.3</spring-restdocs.version>
-        <maven-compiler-plugin.version>3.14.1</maven-compiler-plugin.version>
-        <jacoco-maven-plugin.version>0.8.12</jacoco-maven-plugin.version>
+        <maven-compiler-plugin.version>3.16.0</maven-compiler-plugin.version>
+        <jacoco-maven-plugin.version>0.8.16</jacoco-maven-plugin.version>
     </properties>
 
     <dependencyManagement>
